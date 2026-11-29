@@ -1,3 +1,4 @@
+
 """Open-Meteo adapter (no API key required).
 
 Covers geocoding, current conditions, the consensus sample used to cross-check
@@ -5,6 +6,7 @@ WeatherAPI, hourly forecasts and elevation. Open-Meteo reports wind in km/h and
 visibility in metres; both are converted here.
 """
 
+import math
 from typing import List, Optional
 
 import requests
@@ -37,13 +39,26 @@ TREND_FIELDS = "surface_pressure,relative_humidity_2m"
 def parse_coordinates(query: str) -> Optional[Location]:
     """Returns a Location for a ``"lat,lon"`` query, or None for a place name.
 
-    Behavior is unchanged from the original app helper: values are not range
-    checked here (coordinate validation is tracked separately in issue #8).
+    Both values must be finite, with latitude in the range -90 to 90 and
+    longitude in the range -180 to 180. A pair that parses as numbers but
+    is not finite or falls outside those ranges raises
+    LocationNotFoundError instead of returning None, so it is never
+    treated as a place name and sent to the geocoding API.
     """
     try:
         lat, lon = (float(value.strip()) for value in query.split(",", maxsplit=1))
     except (ValueError, AttributeError):
         return None
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        raise LocationNotFoundError(PROVIDER, "coordinates must be finite numbers")
+    if not -90 <= lat <= 90:
+        raise LocationNotFoundError(
+            PROVIDER, f"latitude {lat} is outside the valid range of -90 to 90"
+        )
+    if not -180 <= lon <= 180:
+        raise LocationNotFoundError(
+            PROVIDER, f"longitude {lon} is outside the valid range of -180 to 180"
+        )
     return Location(latitude=lat, longitude=lon, name=query, country="")
 
 
